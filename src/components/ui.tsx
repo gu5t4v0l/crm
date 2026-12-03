@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { IconeCaixa } from "./icones";
 
 function useEsc(onFechar: () => void) {
   useEffect(() => {
@@ -87,9 +88,53 @@ export function Secao({ titulo, acao, children }: { titulo: string; acao?: React
 
 export function Vazio({ children }: { children: React.ReactNode }) {
   return (
-    <p className="rounded-lg border border-dashed border-surface-border p-3 text-center text-xs opacity-50">
+    <p className="flex items-center justify-center gap-2 rounded-lg border border-dashed border-surface-border p-3 text-center text-xs text-muted-foreground">
+      <IconeCaixa tamanho={14} />
       {children}
     </p>
+  );
+}
+
+/** Bloco de carregamento (skeleton) no lugar de "Carregando…". */
+export function Esqueleto({ className = "h-4 w-full" }: { className?: string }) {
+  return <div aria-hidden="true" className={`skeleton ${className}`} />;
+}
+
+/** Linhas de skeleton com texto acessível para leitores de tela. */
+export function CarregandoLinhas({ linhas = 3, rotulo = "Carregando" }: { linhas?: number; rotulo?: string }) {
+  return (
+    <div role="status" aria-live="polite" className="flex flex-col gap-2">
+      <span className="sr-only">{rotulo}…</span>
+      {Array.from({ length: linhas }, (_, i) => (
+        <Esqueleto key={i} className={`h-4 ${i % 3 === 2 ? "w-2/3" : i % 2 ? "w-5/6" : "w-full"}`} />
+      ))}
+    </div>
+  );
+}
+
+/** Estado vazio amigável: ícone, título, explicação e (opcional) uma ação. */
+export function EstadoVazio({
+  icone,
+  titulo,
+  descricao,
+  acao,
+  compacto = false,
+}: {
+  icone?: React.ReactNode;
+  titulo: string;
+  descricao?: React.ReactNode;
+  acao?: React.ReactNode;
+  compacto?: boolean;
+}) {
+  return (
+    <div className={`flex flex-col items-center justify-center text-center ${compacto ? "gap-1 py-6" : "gap-2 py-10"}`}>
+      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-teal-soft text-brand-teal-ink">
+        {icone ?? <IconeCaixa />}
+      </span>
+      <p className="mt-1 text-sm font-semibold">{titulo}</p>
+      {descricao ? <p className="max-w-xs text-xs text-muted-foreground">{descricao}</p> : null}
+      {acao ? <div className="mt-2">{acao}</div> : null}
+    </div>
   );
 }
 

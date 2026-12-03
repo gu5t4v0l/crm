@@ -18,7 +18,7 @@ import ContatoFormModal from "./ContatoFormModal";
 import EmpresaFormModal from "./EmpresaFormModal";
 import NegocioDrawer from "./NegocioDrawer";
 import NegocioFormModal from "./NegocioFormModal";
-import { Erro, Info, Pilula, Secao, Vazio } from "./ui";
+import { CarregandoLinhas, Erro, Esqueleto, Info, Pilula, Secao, Vazio } from "./ui";
 
 export default function EmpresaDetalhe({ id }: { id: string }) {
   const [empresa, setEmpresa] = useState<Empresa | null>(null);
@@ -81,7 +81,17 @@ export default function EmpresaDetalhe({ id }: { id: string }) {
   if (!empresa) {
     return (
       <main className="mx-auto w-full max-w-5xl flex-1 px-6 py-6">
-        {erro ? <Erro>{erro}</Erro> : <p className="text-sm opacity-60">Carregando…</p>}
+        {erro ? (
+          <Erro>{erro}</Erro>
+        ) : (
+          <div className="flex flex-col gap-4">
+            <Esqueleto className="h-4 w-24" />
+            <Esqueleto className="h-8 w-72 max-w-full" />
+            <div className="card p-5">
+              <CarregandoLinhas linhas={5} rotulo="Carregando empresa" />
+            </div>
+          </div>
+        )}
       </main>
     );
   }

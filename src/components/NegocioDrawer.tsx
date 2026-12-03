@@ -18,7 +18,7 @@ import {
 } from "@/lib/negocios";
 import MotivoPerdaModal from "./MotivoPerdaModal";
 import NegocioFormModal from "./NegocioFormModal";
-import { Drawer, Erro, Info, Secao, Vazio } from "./ui";
+import { CarregandoLinhas, Drawer, Erro, Esqueleto, Info, Secao, Vazio } from "./ui";
 
 type Props = {
   negocioId: string;
@@ -89,7 +89,14 @@ export default function NegocioDrawer({ negocioId, etapas, onFechar, onAlterado 
   if (!negocio) {
     return (
       <Drawer onFechar={onFechar}>
-        {erro ? <Erro>{erro}</Erro> : <p className="text-sm opacity-60">Carregando…</p>}
+        {erro ? (
+          <Erro>{erro}</Erro>
+        ) : (
+          <div className="flex flex-col gap-4">
+            <Esqueleto className="h-6 w-2/3" />
+            <CarregandoLinhas linhas={6} rotulo="Carregando negócio" />
+          </div>
+        )}
       </Drawer>
     );
   }

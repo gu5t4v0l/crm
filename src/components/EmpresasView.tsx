@@ -13,7 +13,8 @@ import {
   type StatusEmpresa,
 } from "@/lib/empresas";
 import EmpresaFormModal from "./EmpresaFormModal";
-import { Erro, Pilula } from "./ui";
+import { IconeEmpresa } from "./icones";
+import { Erro, Esqueleto, EstadoVazio, Pilula } from "./ui";
 
 type Filtro = StatusEmpresa | "TODAS" | "ARQUIVADAS";
 
@@ -153,17 +154,36 @@ export default function EmpresasView() {
                 </tr>
               );
             })}
+            {carregando && !empresas.length
+              ? Array.from({ length: 5 }, (_, i) => (
+                  <tr key={`esqueleto-${i}`} className="border-t border-surface-border">
+                    {Array.from({ length: 5 }, (_, j) => (
+                      <td key={j} className="px-4 py-3">
+                        <Esqueleto className={`h-4 ${j === 0 ? "w-40" : "w-20"}`} />
+                      </td>
+                    ))}
+                  </tr>
+                ))
+              : null}
             {!empresas.length && !carregando ? (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-sm opacity-50">
-                  Nenhuma empresa encontrada
+                <td colSpan={5} className="px-4">
+                  <EstadoVazio
+                    icone={<IconeEmpresa />}
+                    titulo="Nenhuma empresa encontrada"
+                    descricao="Ajuste a busca ou os filtros, ou cadastre uma nova empresa."
+                  />
                 </td>
               </tr>
             ) : null}
           </tbody>
         </table>
       </div>
-      {carregando ? <p className="mt-2 text-sm opacity-60">Carregando…</p> : null}
+      {carregando && empresas.length ? (
+        <p role="status" className="mt-2 text-xs text-muted-foreground">
+          Atualizando lista…
+        </p>
+      ) : null}
 
       {novaAberta ? (
         <EmpresaFormModal

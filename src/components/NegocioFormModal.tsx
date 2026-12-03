@@ -14,11 +14,13 @@ type Props = {
   pipeline?: Pipeline;
   /** Criação a partir da ficha da empresa. */
   empresaFixa?: { id: string; nome: string };
+  /** Criação: etapa já escolhida (ex.: "+ Novo negócio" no rodapé de uma coluna). */
+  etapaInicial?: string;
   onFechar: () => void;
   onSalvo: (negocio: Negocio) => void;
 };
 
-export default function NegocioFormModal({ negocio, pipeline, empresaFixa, onFechar, onSalvo }: Props) {
+export default function NegocioFormModal({ negocio, pipeline, empresaFixa, etapaInicial, onFechar, onSalvo }: Props) {
   const abertas = pipeline?.etapas.filter((e) => e.tipo === "ABERTA") ?? [];
   const [empresa, setEmpresa] = useState(empresaFixa ?? null);
   const [form, setForm] = useState({
@@ -27,7 +29,7 @@ export default function NegocioFormModal({ negocio, pipeline, empresaFixa, onFec
     previsaoFechamento: negocio?.previsaoFechamento?.slice(0, 10) ?? "",
     origem: (negocio?.origem ?? "") as Origem | "",
     observacao: negocio?.observacao ?? "",
-    etapaId: abertas[0]?.id ?? "",
+    etapaId: abertas.find((e) => e.id === etapaInicial)?.id ?? abertas[0]?.id ?? "",
   });
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
