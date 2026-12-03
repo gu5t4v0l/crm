@@ -27,6 +27,13 @@ const COLUNAS: Record<string, string> = {
   nome: "nome",
   lead: "nome",
   razaosocial: "nome",
+  // Export do Google Maps (ex.: Local Falcon / scrapers em TSV)
+  nameoftheentry: "nome",
+  category: "segmento",
+  address: "endereco",
+  telephonenumber: "telefone",
+  websitelink: "site",
+  source: "origem",
   empresa: "empresa",
   companhia: "empresa",
   organizacao: "empresa",
@@ -104,7 +111,9 @@ export async function importarCsv(csv: string): Promise<ResultadoImportacao> {
     const c: Record<string, string> = {};
     linhas[i].forEach((celula, idx) => {
       const chave = cabecalho[idx];
-      if (chave && celula.trim()) c[chave] = celula.trim();
+      // "-" é o placeholder que o Google Maps usa para campo vazio.
+      const valorCelula = celula.trim();
+      if (chave && valorCelula && valorCelula !== "-") c[chave] = valorCelula;
     });
 
     const nomeBase = c.nome ?? c.empresa;
