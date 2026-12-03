@@ -13,6 +13,7 @@ import {
   type StatusEmpresa,
 } from "@/lib/empresas";
 import EmpresaFormModal from "./EmpresaFormModal";
+import ExcluirEmpresasModal, { type ResultadoExclusao } from "./ExcluirEmpresasModal";
 import { IconeEmpresa } from "./icones";
 import { Erro, Esqueleto, EstadoVazio, Pilula } from "./ui";
 
@@ -27,6 +28,10 @@ export default function EmpresasView() {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [novaAberta, setNovaAberta] = useState(false);
+  const [selecionadas, setSelecionadas] = useState<Set<string>>(new Set());
+  const [excluindo, setExcluindo] = useState(false);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [versao, setVersao] = useState(0);
 
   useEffect(() => {
     let cancelado = false;
@@ -53,9 +58,41 @@ export default function EmpresasView() {
     return () => {
       cancelado = true;
     };
-  }, [filtro, buscaAplicada]);
+  }, [filtro, buscaAplicada, versao]);
 
   const filtros: Filtro[] = ["TODAS", ...STATUS_EMPRESA, "ARQUIVADAS"];
+
+  // A seleção só vale para o que está na tela: quem saiu da lista (outro filtro/busca) deixa de contar.
+  const marcadas = empresas.filter((e) => selecionadas.has(e.id));
+  const todasMarcadas = empresas.length > 0 && marcadas.length === empresas.length;
+
+  function alternar(id: string) {
+    setSelecionadas((atual) => {
+      const novo = new Set(atual);
+      if (novo.has(id)) novo.delete(id);
+      else novo.add(id);
+      return novo;
+    });
+  }
+
+  function alternarTodas() {
+    setSelecionadas(todasMarcadas ? new Set() : new Set(empresas.map((e) => e.id)));
+  }
+
+  function aoExcluir(r: ResultadoExclusao) {
+    setExcluindo(false);
+    setSelecionadas(new Set());
+    const partes = [`${r.excluidas} empresa${r.excluidas === 1 ? " excluída" : "s excluídas"}`];
+    if (r.contatos) partes.push(`${r.contatos} contato${r.contatos === 1 ? "" : "s"}`);
+    if (r.negocios) partes.push(`${r.negocios} negócio${r.negocios === 1 ? "" : "s"}`);
+    let texto = partes.join(" · ");
+    if (r.bloqueadas.length) {
+      texto += `. Não excluídas por terem negócio aberto: ${r.bloqueadas.map((b) => b.nome).join(", ")}`;
+    }
+    setAviso(texto);
+    setCarregando(true);
+    setVersao((v) => v + 1);
+  }
 
   return (
     <main className="mx-auto w-full max-w-7xl flex-1 px-6 py-6">
@@ -110,11 +147,46 @@ export default function EmpresasView() {
       </div>
 
       <Erro>{erro}</Erro>
+      {aviso ? (
+        <p role="status" className="mt-3 flex items-start justify-between gap-3 rounded-lg bg-brand-teal-soft px-3 py-2 text-sm">
+          <span>{aviso}</span>
+          <button type="button" className="shrink-0 opacity-70 hover:opacity-100" onClick={() => setAviso(null)} aria-label="Fechar aviso">
+            ✕
+          </button>
+        </p>
+      ) : null}
+
+      {marcadas.length ? (
+        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-surface-border bg-surface px-3 py-2 text-sm">
+          <span className="font-medium">
+            {marcadas.length} selecionada{marcadas.length === 1 ? "" : "s"}
+          </span>
+          <button type="button" className="btn-ghost py-1" onClick={() => setSelecionadas(new Set())}>
+            Limpar seleção
+          </button>
+          <button
+            type="button"
+            className="rounded-lg bg-red-600 px-3 py-1 text-sm font-semibold text-white hover:bg-red-700"
+            onClick={() => setExcluindo(true)}
+          >
+            Excluir…
+          </button>
+        </div>
+      ) : null}
 
       <div className="card mt-4 overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="text-left text-xs uppercase tracking-wide opacity-60">
+              <th className="w-10 px-4 py-3">
+                <input
+                  type="checkbox"
+                  checked={todasMarcadas}
+                  onChange={alternarTodas}
+                  disabled={!empresas.length}
+                  aria-label="Selecionar todas as empresas da lista"
+                />
+              </th>
               <th className="px-4 py-3">Empresa</th>
               <th className="px-4 py-3">Status</th>
               <th className="px-4 py-3">Contato principal</th>
@@ -132,6 +204,14 @@ export default function EmpresasView() {
                   onClick={() => router.push(`/empresas/${empresa.id}`)}
                   className="cursor-pointer border-t border-surface-border hover:bg-surface-muted"
                 >
+                  <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                    <input
+                      type="checkbox"
+                      checked={selecionadas.has(empresa.id)}
+                      onChange={() => alternar(empresa.id)}
+                      aria-label={`Selecionar ${empresa.nome}`}
+                    />
+                  </td>
                   <td className="px-4 py-3">
                     <Link href={`/empresas/${empresa.id}`} className="font-medium" onClick={(e) => e.stopPropagation()}>
                       {empresa.nome}
@@ -157,9 +237,9 @@ export default function EmpresasView() {
             {carregando && !empresas.length
               ? Array.from({ length: 5 }, (_, i) => (
                   <tr key={`esqueleto-${i}`} className="border-t border-surface-border">
-                    {Array.from({ length: 5 }, (_, j) => (
+                    {Array.from({ length: 6 }, (_, j) => (
                       <td key={j} className="px-4 py-3">
-                        <Esqueleto className={`h-4 ${j === 0 ? "w-40" : "w-20"}`} />
+                        <Esqueleto className={`h-4 ${j === 1 ? "w-40" : j === 0 ? "w-4" : "w-20"}`} />
                       </td>
                     ))}
                   </tr>
@@ -167,7 +247,7 @@ export default function EmpresasView() {
               : null}
             {!empresas.length && !carregando ? (
               <tr>
-                <td colSpan={5} className="px-4">
+                <td colSpan={6} className="px-4">
                   <EstadoVazio
                     icone={<IconeEmpresa />}
                     titulo="Nenhuma empresa encontrada"
@@ -183,6 +263,14 @@ export default function EmpresasView() {
         <p role="status" className="mt-2 text-xs text-muted-foreground">
           Atualizando lista…
         </p>
+      ) : null}
+
+      {excluindo ? (
+        <ExcluirEmpresasModal
+          empresas={marcadas.map((e) => ({ id: e.id, nome: e.nome }))}
+          onFechar={() => setExcluindo(false)}
+          onExcluidas={aoExcluir}
+        />
       ) : null}
 
       {novaAberta ? (

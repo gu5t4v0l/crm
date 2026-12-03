@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { chamar, mensagemDeErro } from "@/lib/cliente";
 import {
@@ -16,11 +17,14 @@ import { formatCurrency, formatDate, formatTelefone } from "@/lib/format";
 import { STATUS_NEGOCIO_LABEL, corDaEtapa, type Negocio, type Pipeline } from "@/lib/negocios";
 import ContatoFormModal from "./ContatoFormModal";
 import EmpresaFormModal from "./EmpresaFormModal";
+import ExcluirEmpresasModal from "./ExcluirEmpresasModal";
 import NegocioDrawer from "./NegocioDrawer";
 import NegocioFormModal from "./NegocioFormModal";
 import { CarregandoLinhas, Erro, Esqueleto, Info, Pilula, Secao, Vazio } from "./ui";
 
 export default function EmpresaDetalhe({ id }: { id: string }) {
+  const router = useRouter();
+  const [excluindo, setExcluindo] = useState(false);
   const [empresa, setEmpresa] = useState<Empresa | null>(null);
   const [negocios, setNegocios] = useState<Negocio[]>([]);
   const [pipelines, setPipelines] = useState<Pipeline[]>([]);
@@ -141,6 +145,13 @@ export default function EmpresaDetalhe({ id }: { id: string }) {
             }}
           >
             {arquivada ? "Restaurar" : "Arquivar"}
+          </button>
+          <button
+            type="button"
+            className="btn-ghost text-red-600 hover:bg-red-500/10 dark:text-red-400"
+            onClick={() => setExcluindo(true)}
+          >
+            Excluir
           </button>
         </div>
       </div>
@@ -329,6 +340,19 @@ export default function EmpresaDetalhe({ id }: { id: string }) {
           etapas={pipelines.find((p) => p.id === negocioAberto.pipelineId)?.etapas ?? []}
           onFechar={() => setNegocioAberto(null)}
           onAlterado={recarregar}
+        />
+      ) : null}
+
+      {excluindo ? (
+        <ExcluirEmpresasModal
+          empresas={[{ id: empresa.id, nome: empresa.nome }]}
+          contatos={empresa.contatos?.length}
+          negocios={negocios.length}
+          onFechar={() => setExcluindo(false)}
+          onExcluidas={() => {
+            router.push("/empresas");
+            router.refresh();
+          }}
         />
       ) : null}
     </main>

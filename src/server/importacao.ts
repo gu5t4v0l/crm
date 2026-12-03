@@ -1,6 +1,8 @@
+import { mapearColuna } from "@/lib/colunasCsv";
 import { normalizeHeader, parseCsv, parseValor } from "@/lib/csv";
 import { nomeESegmento, origemDeTexto, separarPessoas } from "@/lib/empresas";
 import {
+  chaveNome,
   normalizarCnpj,
   normalizarEmail,
   normalizarInstagram,
@@ -18,59 +20,13 @@ import { pipelinePadrao } from "@/server/pipelines";
  *
  * - Cada linha é uma empresa. Duplicata (mesmas regras do cadastro) é pulada e reportada.
  * - Campo inválido (telefone, CNPJ…) é descartado com aviso; a linha entra sem ele.
- * - `contato`/`responsavel` viram contatos ("Ana/Bia" = dois).
+ * - `responsavel` e `contato` viram contatos ("Ana/Bia" = dois); o `celular` vai para o primeiro deles.
+ * - `telefone` (fixo) e `celular` são campos separados; a empresa fica com o telefone, ou com o celular se não houver.
+ * - Coluna não reconhecida é avisada no resultado, em vez de sumir em silêncio.
  * - Cria negócio no pipeline padrão se a linha tem valor ou etapa além da primeira.
  * - Etapa "perdido"/"descartado" marca a empresa como Descartada, sem negócio.
  */
 
-const COLUNAS: Record<string, string> = {
-  nome: "nome",
-  lead: "nome",
-  razaosocial: "nome",
-  // Export do Google Maps (ex.: Local Falcon / scrapers em TSV)
-  nameoftheentry: "nome",
-  category: "segmento",
-  address: "endereco",
-  telephonenumber: "telefone",
-  websitelink: "site",
-  source: "origem",
-  empresa: "empresa",
-  companhia: "empresa",
-  organizacao: "empresa",
-  segmento: "segmento",
-  categoria: "segmento",
-  ramo: "segmento",
-  contato: "contato",
-  responsavel: "contato",
-  pessoa: "contato",
-  cargo: "cargo",
-  email: "email",
-  emails: "email",
-  telefone: "telefone",
-  celular: "telefone",
-  whatsapp: "telefone",
-  fone: "telefone",
-  site: "site",
-  website: "site",
-  instagram: "instagram",
-  cnpj: "cnpj",
-  endereco: "endereco",
-  cidade: "cidade",
-  uf: "uf",
-  estado: "uf",
-  origem: "origem",
-  fonte: "origem",
-  canal: "origem",
-  valor: "valor",
-  ticket: "valor",
-  valorestimado: "valor",
-  estagio: "etapa",
-  etapa: "etapa",
-  status: "etapa",
-  observacao: "observacao",
-  observacoes: "observacao",
-  notas: "observacao",
-};
 
 /** Nomes do funil antigo / da extensão → tipo de destino. */
 const ETAPAS_LEGADAS: Record<string, "primeira" | "GANHO" | "DESCARTADA"> = {
@@ -96,7 +52,7 @@ export async function importarCsv(csv: string): Promise<ResultadoImportacao> {
   const linhas = parseCsv(csv);
   if (linhas.length < 2) throw erroValidacao("CSV precisa de um cabeçalho e ao menos uma linha");
 
-  const cabecalho = linhas[0].map((c) => COLUNAS[normalizeHeader(c)] ?? null);
+  const cabecalho = linhas[0].map((c) => mapearColuna(c));
   if (!cabecalho.includes("nome") && !cabecalho.includes("empresa")) {
     throw erroValidacao("CSV precisa de uma coluna 'nome' ou 'empresa'");
   }
@@ -106,6 +62,11 @@ export async function importarCsv(csv: string): Promise<ResultadoImportacao> {
   const porNome = new Map(pipeline.etapas.map((e) => [normalizeHeader(e.nome), e]));
   const resultado: ResultadoImportacao = { empresas: 0, contatos: 0, negocios: 0, ignoradas: 0, avisos: [] };
 
+  const colunasIgnoradas = linhas[0].filter((c, idx) => c.trim() && !cabecalho[idx]);
+  if (colunasIgnoradas.length) {
+    resultado.avisos.push(`Colunas não reconhecidas e ignoradas: ${colunasIgnoradas.map((c) => `"${c.trim()}"`).join(", ")}`);
+  }
+
   for (let i = 1; i < linhas.length; i += 1) {
     const n = i + 1;
     const c: Record<string, string> = {};
@@ -113,7 +74,8 @@ export async function importarCsv(csv: string): Promise<ResultadoImportacao> {
       const chave = cabecalho[idx];
       // "-" é o placeholder que o Google Maps usa para campo vazio.
       const valorCelula = celula.trim();
-      if (chave && valorCelula && valorCelula !== "-") c[chave] = valorCelula;
+      // Duas colunas para o mesmo campo (ex.: "Celular" e "WhatsApp"): vale a primeira preenchida.
+      if (chave && valorCelula && valorCelula !== "-" && !c[chave]) c[chave] = valorCelula;
     });
 
     const nomeBase = c.nome ?? c.empresa;
@@ -152,8 +114,22 @@ export async function importarCsv(csv: string): Promise<ResultadoImportacao> {
     const descartada = legado === "DESCARTADA" || etapa?.tipo === "PERDIDO";
     if (chaveEtapa && !etapa && !legado) resultado.avisos.push(`Linha ${n}: etapa "${c.etapa}" desconhecida, ignorada`);
 
-    const pessoas = separarPessoas(c.contato);
+    const pessoas = unirPessoas(c.responsavel, c.contato);
     const emailDoContato = pessoas.length === 1;
+
+    // Telefone fixo e celular são campos distintos. A empresa fica com o fixo (ou, sem ele, o celular);
+    // o celular também vai para o primeiro responsável/contato.
+    const telefone = valido("telefone", "telefone", normalizarTelefone);
+    const celular = valido("celular", "celular", normalizarTelefone);
+    const observacao = [
+      c.observacao,
+      // Sem ninguém para receber o celular e já havendo outro telefone, guarda na observação para não perder.
+      !pessoas.length && telefone && celular && normalizarTelefone(telefone) !== normalizarTelefone(celular)
+        ? `Celular: ${celular}`
+        : undefined,
+    ]
+      .filter(Boolean)
+      .join("\n") || undefined;
 
     const dadosEmpresa = lerEmpresa(
       {
@@ -162,14 +138,14 @@ export async function importarCsv(csv: string): Promise<ResultadoImportacao> {
         status: descartada ? "DESCARTADA" : etapa?.tipo === "GANHO" || legado === "GANHO" ? "CLIENTE" : "PROSPECT",
         origem: origemDeTexto(c.origem),
         cnpj: valido("cnpj", "CNPJ", normalizarCnpj),
-        telefone: valido("telefone", "telefone", normalizarTelefone),
+        telefone: telefone ?? celular,
         email: emailDoContato ? undefined : valido("email", "e-mail", normalizarEmail),
         site: c.site,
         instagram: valido("instagram", "Instagram", normalizarInstagram),
         endereco: c.endereco,
         cidade: c.cidade,
         uf: valido("uf", "UF", normalizarUf),
-        observacao: c.observacao,
+        observacao,
       },
       { criacao: true },
     );
@@ -186,7 +162,7 @@ export async function importarCsv(csv: string): Promise<ResultadoImportacao> {
       const empresa = await criarEmpresa(dadosEmpresa, { forcar: true });
       resultado.empresas += 1;
 
-      for (const pessoa of pessoas) {
+      for (const [posicao, pessoa] of pessoas.entries()) {
         const contato = await criarContato(
           lerContato(
             {
@@ -194,6 +170,7 @@ export async function importarCsv(csv: string): Promise<ResultadoImportacao> {
               empresaId: empresa.id,
               cargo: c.cargo,
               email: emailDoContato ? valido("email", "e-mail", normalizarEmail) : undefined,
+              telefone: posicao === 0 ? celular : undefined,
             },
             { criacao: true },
           ),
@@ -223,3 +200,16 @@ export async function importarCsv(csv: string): Promise<ResultadoImportacao> {
   return resultado;
 }
 
+
+/** Junta responsável e contato numa lista só, sem repetir a mesma pessoa. */
+function unirPessoas(...textos: (string | undefined)[]): string[] {
+  const vistos = new Set<string>();
+  const lista: string[] = [];
+  for (const pessoa of textos.flatMap((t) => separarPessoas(t))) {
+    const chave = chaveNome(pessoa);
+    if (vistos.has(chave)) continue;
+    vistos.add(chave);
+    lista.push(pessoa);
+  }
+  return lista;
+}

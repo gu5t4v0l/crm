@@ -21,7 +21,8 @@ import type { Prisma } from "@/generated/prisma/client";
  *   e o cliente reenvia com `forcar: true` se for mesmo outra empresa. Arquivadas também contam,
  *   para não recadastrar algo que já foi descartado.
  * - Arquivar é soft delete (arquivadaEm) e é bloqueado com negócio aberto.
- *   Não existe exclusão física pela API.
+ * - Excluir (`excluirEmpresas`) é definitivo: apaga também os contatos e os negócios (com histórico) da
+ *   empresa, numa transação. Também é bloqueado com negócio aberto — feche ou arquive antes.
  */
 
 export type DadosEmpresa = Partial<{
@@ -188,4 +189,60 @@ export async function atualizarEmpresa(id: string, dados: DadosEmpresa, { forcar
 
   await prisma.empresa.update({ where: { id }, data: dados });
   return obterEmpresa(id);
+}
+
+export const MAX_EXCLUSAO = 200;
+
+export type ResultadoExclusao = {
+  excluidas: number;
+  contatos: number;
+  negocios: number;
+  /** Empresas que ficaram de fora por terem negócio aberto. */
+  bloqueadas: { id: string; nome: string; abertos: number }[];
+};
+
+/**
+ * Exclusão definitiva. As FKs de Contato e Negocio são Restrict, então a ordem importa:
+ * vínculos negócio↔contato, negócios (o histórico vai em cascata), contatos e, por fim, a empresa.
+ * Os vínculos são removidos também de negócios de OUTRAS empresas que citam contatos desta.
+ */
+export async function excluirEmpresas(ids: string[]): Promise<ResultadoExclusao> {
+  const unicos = [...new Set(ids)];
+  if (!unicos.length) throw erroValidacao("Selecione ao menos uma empresa");
+  if (unicos.length > MAX_EXCLUSAO) throw erroValidacao(`Exclua no máximo ${MAX_EXCLUSAO} empresas por vez`);
+
+  const existentes = await prisma.empresa.findMany({ where: { id: { in: unicos } }, select: { id: true, nome: true } });
+  if (!existentes.length) throw naoEncontrado("Empresa não encontrada");
+
+  const comAbertos = await prisma.negocio.groupBy({
+    by: ["empresaId"],
+    where: { empresaId: { in: existentes.map((e) => e.id) }, status: "ABERTO", arquivadoEm: null },
+    _count: { _all: true },
+  });
+  const abertosPorEmpresa = new Map(comAbertos.map((g) => [g.empresaId, g._count._all]));
+
+  const bloqueadas = existentes
+    .filter((e) => abertosPorEmpresa.has(e.id))
+    .map((e) => ({ id: e.id, nome: e.nome, abertos: abertosPorEmpresa.get(e.id) ?? 0 }));
+  const alvo = existentes.filter((e) => !abertosPorEmpresa.has(e.id)).map((e) => e.id);
+
+  if (!alvo.length) {
+    const [primeira] = bloqueadas;
+    throw regraViolada(
+      bloqueadas.length === 1
+        ? `"${primeira.nome}" tem ${primeira.abertos} negócio(s) aberto(s) — feche (Ganho/Perdido) ou arquive o negócio antes de excluir`
+        : `As ${bloqueadas.length} empresas têm negócio aberto — feche ou arquive os negócios antes de excluir`,
+    );
+  }
+
+  const resultado = await prisma.$transaction(async (tx) => {
+    const contatos = await tx.contato.findMany({ where: { empresaId: { in: alvo } }, select: { id: true } });
+    await tx.negocioContato.deleteMany({ where: { contatoId: { in: contatos.map((c) => c.id) } } });
+    const negocios = await tx.negocio.deleteMany({ where: { empresaId: { in: alvo } } });
+    const contatosExcluidos = await tx.contato.deleteMany({ where: { empresaId: { in: alvo } } });
+    const empresas = await tx.empresa.deleteMany({ where: { id: { in: alvo } } });
+    return { excluidas: empresas.count, contatos: contatosExcluidos.count, negocios: negocios.count };
+  });
+
+  return { ...resultado, bloqueadas };
 }
