@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { BASE_PATH } from "@/lib/basePath";
 import { requireEnv } from "@/lib/env";
 
@@ -50,6 +50,19 @@ export function lerSessao(valor: string | undefined): Sessao | null {
 /** Único e-mail autorizado a entrar no CRM. */
 export function emailPermitido(): string {
   return requireEnv("ALLOWED_EMAIL").trim().toLowerCase();
+}
+
+/** Compara a senha informada com APP_PASSWORD (tempo constante). Sem APP_PASSWORD, login por senha fica desligado. */
+export function senhaConfere(senha: string): boolean {
+  const esperada = process.env.APP_PASSWORD;
+  if (!esperada) return false;
+  const a = createHash("sha256").update(senha).digest();
+  const b = createHash("sha256").update(esperada).digest();
+  return timingSafeEqual(a, b);
+}
+
+export function loginSenhaDisponivel(): boolean {
+  return Boolean(process.env.APP_PASSWORD);
 }
 
 export const cookieBase = {

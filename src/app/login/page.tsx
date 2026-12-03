@@ -1,5 +1,7 @@
 import { api } from "@/lib/basePath";
+import LoginSenhaForm from "@/components/LoginSenhaForm";
 import { ENV_GOOGLE, envFaltando, loginDevDisponivel } from "@/lib/env";
+import { loginSenhaDisponivel } from "@/lib/session";
 
 const ERROS: Record<string, string> = {
   negado: "Login cancelado no Google.",
@@ -17,6 +19,7 @@ export default async function LoginPage({
   const mensagem = erro ? (ERROS[erro] ?? ERROS.falha) : null;
   const googleFaltando = envFaltando(ENV_GOOGLE);
   const dev = loginDevDisponivel();
+  const senha = loginSenhaDisponivel();
 
   return (
     <main className="flex flex-1 items-center justify-center px-6 py-16">
@@ -25,7 +28,9 @@ export default async function LoginPage({
           CRM <span className="text-brand-teal">Leads</span>
         </h1>
         <p className="mt-2 text-sm opacity-70">
-          Entre com sua conta Google. O acesso à agenda é usado para sincronizar compromissos.
+          {senha
+            ? "Entre com a senha de acesso."
+            : "Entre com sua conta Google. O acesso à agenda é usado para sincronizar compromissos."}
         </p>
 
         {mensagem && (
@@ -34,15 +39,20 @@ export default async function LoginPage({
           </p>
         )}
 
+        {senha && <LoginSenhaForm />}
+
         {googleFaltando.length ? (
-          <p className="mt-6 rounded-lg bg-amber-500/10 px-3 py-2 text-left text-sm">
-            Login com Google ainda não configurado. Falta no <code>.env</code>: {googleFaltando.join(", ")}.
-          </p>
+          senha ? null : (
+            <p className="mt-6 rounded-lg bg-amber-500/10 px-3 py-2 text-left text-sm">
+              Login não configurado. Defina <code>APP_PASSWORD</code> no <code>.env</code> (ou, para Google, falta:{" "}
+              {googleFaltando.join(", ")}).
+            </p>
+          )
         ) : (
           // <a> e não <Link>: é um redirect de servidor para o Google, não uma navegação do app.
           <a
             href={api("/api/auth/google")}
-            className="mt-6 inline-flex w-full items-center justify-center rounded-lg bg-brand-teal px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90"
+            className={`${senha ? "mt-3 border border-surface-border" : "mt-6 bg-brand-teal text-white"} inline-flex w-full items-center justify-center rounded-lg px-4 py-2.5 text-sm font-semibold hover:opacity-90`}
           >
             Entrar com Google
           </a>
