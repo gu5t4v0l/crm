@@ -71,6 +71,7 @@ export type Contato = {
   empresa?: { id: string; nome: string } | null;
 };
 
+
 export type Empresa = {
   id: string;
   nome: string;

@@ -12,6 +12,7 @@ import {
   type Empresa,
   type StatusEmpresa,
 } from "@/lib/empresas";
+import AbordarModal from "./AbordarModal";
 import EmpresaFormModal from "./EmpresaFormModal";
 import ExcluirEmpresasModal, { type ResultadoExclusao } from "./ExcluirEmpresasModal";
 import { IconeEmpresa } from "./icones";
@@ -28,6 +29,7 @@ export default function EmpresasView() {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [novaAberta, setNovaAberta] = useState(false);
+  const [abordando, setAbordando] = useState<Empresa | null>(null);
   const [selecionadas, setSelecionadas] = useState<Set<string>>(new Set());
   const [excluindo, setExcluindo] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -137,9 +139,8 @@ export default function EmpresasView() {
               setCarregando(true);
               setFiltro(f);
             }}
-            className={`rounded-full px-3 py-1 text-xs font-medium ${
-              filtro === f ? "bg-brand-teal-soft text-brand-teal" : "border border-surface-border opacity-80 hover:opacity-100"
-            }`}
+            className={`rounded-full px-3 py-1 text-xs font-medium ${filtro === f ? "bg-brand-teal-soft text-brand-teal" : "border border-surface-border opacity-80 hover:opacity-100"
+              }`}
           >
             {f === "TODAS" ? "Todas ativas" : f === "ARQUIVADAS" ? "Arquivadas" : STATUS_EMPRESA_LABEL[f]}
           </button>
@@ -182,6 +183,9 @@ export default function EmpresasView() {
                 <input
                   type="checkbox"
                   checked={todasMarcadas}
+                  ref={(el) => {
+                    if (el) el.indeterminate = marcadas.length > 0 && !todasMarcadas;
+                  }}
                   onChange={alternarTodas}
                   disabled={!empresas.length}
                   aria-label="Selecionar todas as empresas da lista"
@@ -192,12 +196,15 @@ export default function EmpresasView() {
               <th className="px-4 py-3">Contato principal</th>
               <th className="px-4 py-3">Cidade</th>
               <th className="px-4 py-3">Origem</th>
+              <th className="px-4 py-3">Abordar</th>
             </tr>
           </thead>
           <tbody>
             {empresas.map((empresa) => {
               const principal = empresa.contatos?.[0];
               const outros = (empresa._count?.contatos ?? 0) - (principal ? 1 : 0);
+              // Telefone da empresa; sem ele, o do contato principal.
+              const numero = empresa.telefone ?? principal?.telefone ?? null;
               return (
                 <tr
                   key={empresa.id}
@@ -231,19 +238,29 @@ export default function EmpresasView() {
                   <td className="px-4 py-3">
                     {empresa.origem ? ORIGEM_LABEL[empresa.origem] : <span className="opacity-40">—</span>}
                   </td>
+                  <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                    <button
+                      type="button"
+                      className="btn-ghost whitespace-nowrap"
+                      onClick={() => setAbordando(empresa)}
+                      title={numero ? `Preparar mensagem para ${numero}` : "Preparar mensagem (sem telefone cadastrado)"}
+                    >
+                      Abordar
+                    </button>
+                  </td>
                 </tr>
               );
             })}
             {carregando && !empresas.length
               ? Array.from({ length: 5 }, (_, i) => (
-                  <tr key={`esqueleto-${i}`} className="border-t border-surface-border">
-                    {Array.from({ length: 6 }, (_, j) => (
-                      <td key={j} className="px-4 py-3">
-                        <Esqueleto className={`h-4 ${j === 1 ? "w-40" : j === 0 ? "w-4" : "w-20"}`} />
-                      </td>
-                    ))}
-                  </tr>
-                ))
+                <tr key={`esqueleto-${i}`} className="border-t border-surface-border">
+                  {Array.from({ length: 6 }, (_, j) => (
+                    <td key={j} className="px-4 py-3">
+                      <Esqueleto className={`h-4 ${j === 1 ? "w-40" : j === 0 ? "w-4" : "w-20"}`} />
+                    </td>
+                  ))}
+                </tr>
+              ))
               : null}
             {!empresas.length && !carregando ? (
               <tr>
@@ -273,12 +290,22 @@ export default function EmpresasView() {
         />
       ) : null}
 
+      {abordando ? (
+        <AbordarModal
+          empresa={abordando}
+          telefone={abordando.telefone ?? abordando.contatos?.[0]?.telefone ?? null}
+          contato={abordando.contatos?.[0]?.nome ?? null}
+          onFechar={() => setAbordando(null)}
+        />
+      ) : null}
+
       {novaAberta ? (
         <EmpresaFormModal
           onFechar={() => setNovaAberta(false)}
           onSalvo={(empresa) => router.push(`/empresas/${empresa.id}`)}
         />
       ) : null}
+
     </main>
   );
 }
